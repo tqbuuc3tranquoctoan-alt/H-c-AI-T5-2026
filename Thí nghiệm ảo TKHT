@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Thí nghiệm ảo: Thấu kính Hội tụ</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            background-color: #121218;
+            color: #ffffff;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        h1 {
+            margin: 0 0 15px 0;
+            font-size: 24px;
+            color: #00ffca;
+        }
+        #container {
+            display: flex;
+            gap: 20px;
+            max-width: 1250px;
+            width: 100%;
+        }
+        #canvas-container {
+            position: relative;
+            background: #1a1a24;
+            border-radius: 10px;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+            overflow: hidden;
+        }
+        canvas {
+            display: block;
+            cursor: default;
+        }
+        #control-panel {
+            flex: 1;
+            background: #1a1a24;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+            min-width: 280px;
+        }
+        .panel-section {
+            margin-bottom: 20px;
+            border-bottom: 1px solid #2a2a3a;
+            padding-bottom: 15px;
+        }
+        .panel-section:last-child {
+            border: none;
+        }
+        .section-title {
+            font-weight: bold;
+            color: #00b8ff;
+            margin-bottom: 12px;
+            text-transform: uppercase;
+            font-size: 14px;
+            letter-spacing: 1px;
+        }
+        .control-group {
+            margin-bottom: 15px;
+        }
+        label {
+            display: block;
+            font-size: 14px;
+            margin-bottom: 5px;
+            color: #b0b0c0;
+        }
+        input[type="range"] {
+            width: 100%;
+            accent-color: #00ffca;
+        }
+        .value-display {
+            font-weight: bold;
+            color: #ffffff;
+            float: right;
+        }
+        .data-row {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 8px;
+            font-size: 14px;
+        }
+        .data-label { color: #a0a0b0; }
+        .data-val { font-weight: bold; }
+        .status-badge {
+            display: inline-block;
+            padding: 6px 12px;
+            border-radius: 5px;
+            font-weight: bold;
+            font-size: 13px;
+            width: 100%;
+            text-align: center;
+            box-sizing: border-box;
+        }
+        .status-real { background: rgba(255, 60, 60, 0.2); color: #ff3c3c; border: 1px solid #ff3c3c; }
+        .status-virtual { background: rgba(0, 184, 255, 0.2); color: #00b8ff; border: 1px solid #00b8ff; }
+        .status-inf { background: rgba(255, 180, 0, 0.2); color: #ffb400; border: 1px solid #ffb400; }
+        .instructions {
+            margin-top: 15px;
+            font-size: 12px;
+            color: #707080;
+            line-height: 1.5;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>THÍ NGHIỆM ẢO: THẤU KÍNH HỘI TỤ</h1>
+
+    <div id="container">
+        <div id="canvas-container">
+            <canvas id="labCanvas" width="920" height="550"></canvas>
+        </div>
+
+        <div id="control-panel">
+            <div class="panel-section">
+                <div class="section-title">Điều khiển thiết bị</div>
+                <div class="control-group">
+                    <label>Tiêu cự thấu kính (f): <span id="f-val" class="value-display">150</span></label>
+                    <input type="range" id="f-slider" min="50" max="250" value="150">
+                </div>
+            </div>
+
+            <div class="panel-section">
+                <div class="section-title">Kết quả đo đạc</div>
+                <div class="data-row">
+                    <span class="data-label">Khoảng cách vật (d):</span>
+                    <span id="d-data" class="data-val" style="color: #00b8ff;">0 px</span>
+                </div>
+                <div class="data-row">
+                    <span class="data-label">Khoảng cách ảnh (d'):</span>
+                    <span id="dprime-data" class="data-val" style="color: #ff3c3c;">0 px</span>
+                </div>
+                <div class="data-row">
+                    <span class="data-label">Độ phóng đại (k):</span>
+                    <span id="k-data" class="data-val">0</span>
+                </div>
+            </div>
+
+            <div class="panel-section">
+                <div class="section-title">Trạng thái hệ thống</div>
+                <div id="status-box" class="status-badge status-real">ĐANG XÁC ĐỊNH...</div>
+            </div>
+
+            <div class="panel-section">
+                <div class="section-title">Hướng dẫn thí nghiệm</div>
+                <div class="instructions">
+                    • <b>Dịch chuyển vật AB:</b> Đưa chuột vào mũi tên màu xanh dương (Điểm B), nhấn giữ và kéo rê để thay đổi khoảng cách và chiều cao vật.<br><br>
+                    • <b>Thay đổi tiêu cự:</b> Kéo thanh trượt (f) để thay đổi độ cong của thấu kính.
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('labCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // Định vị các trục tọa độ cố định
+        const X_LENS = 500; 
+        const Y_AXIS = 330;
+
+        // Biến vật lý ban đầu
+        let f = 150;
+        let objX = 250; // Tọa độ X của vật AB
+        let objY = 210; // Tọa độ Y của điểm B (đầu mũi tên)
+
+        // Trạng thái tương tác chuột
+        let isDragging = false;
+
+        // Các thành phần UI bên ngoài canvas
+        const fSlider = document.getElementById('f-slider');
+        const fValText = document.getElementById('f-val');
+        const dDataText = document.getElementById('d-data');
+        const dprimeDataText = document.getElementById('dprime-data');
+        const kDataText = document.getElementById('k-data');
+        const statusBox = document.getElementById('status-box');
+
+        // Lắng nghe thanh trượt tiêu cự f
+        fSlider.addEventListener('input', (e) => {
+            f = parseInt(e.target.value);
+            fValText.innerText = f;
+            draw();
+        });
+
+        // Xử lý kéo thả chuột tương tác vào điểm B của vật sáng
+        canvas.addEventListener('mousedown', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            const mouseX = e.clientX - rect.left;
+            const mouseY = e.clientY - rect.top;
+
+            // Kiểm tra xem chuột có click trúng đầu mũi tên B không (bán kính vùng chọn 15px)
+            const distToB = Math.hypot(mouseX - objX, mouseY - objY);
+            if (distToB < 15) {
+                isDragging = true;
+                canvas.style.cursor = 'grabbing';
+            }
+        });
+
+        canvas.addEventListener('mousemove', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            const mouseX = e.clientX - rect.left;
+            const mouseY = e.clientY - rect.top;
+
+            // Đổi cursor khi rê qua điểm B để người dùng biết có thể kéo thả
+            if (!isDragging) {
+                const distToB = Math.hypot(mouseX - objX, mouseY - objY);
+                canvas.style.cursor = (distToB < 15) ? 'pointer' : 'default';
+            }
+
+            if (isDragging) {
+                // Giới hạn vật nằm bên trái thấu kính và trong biên canvas
+                if (mouseX > 30 && mouseX < X_LENS - 5) {
+                    objX = mouseX;
+                }
+                if (mouseY > 50 && mouseY < Y_AXIS - 10) {
+                    objY = mouseY;
+                }
+                draw();
+            }
+        });
+
+        window.addEventListener('mouseup', () => {
+            if (isDragging) {
+                isDragging = false;
+                canvas.style.cursor = 'default';
+            }
+        });
+
+        // Hàm vẽ đường nét đứt (dành cho đường kéo dài tạo ảnh ảo)
+        function drawDashedLine(x1, y1, x2, y2, color) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 1.5;
+            ctx.setLineDash([5, 5]);
+            ctx.moveTo(x1, y1);
+            ctx.lineTo(x2, y2);
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        // Hàm vẽ mũi tên định hướng (Vật AB và Ảnh A'B')
+        function drawArrow(x1, y1, x2, y2, color, isDashed = false) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 3;
+            if (isDashed) ctx.setLineDash([6, 4]);
+            ctx.moveTo(x1, y1);
+            ctx.lineTo(x2, y2);
+            ctx.stroke();
+
+            // Vẽ đầu nhọn mũi tên
+            const angle = Math.atan2(y2 - y1, x2 - x1);
+            ctx.beginPath();
+            ctx.fillStyle = color;
+            ctx.moveTo(x2, y2);
+            ctx.lineTo(x2 - 12 * Math.cos(angle - Math.PI/6), y2 - 12 * Math.sin(angle - Math.PI/6));
+            ctx.lineTo(x2 - 12 * Math.cos(angle + Math.PI/6), y2 - 12 * Math.sin(angle + Math.PI/6));
+            ctx.fill();
+            ctx.restore();
+        }
+
+        // Hàm vẽ lưới tọa độ ô ly tạo cảm giác phòng thí nghiệm hình học
+        function drawGrid() {
+            ctx.strokeStyle = '#222230';
+            ctx.lineWidth = 0.5;
+            const step = 20;
+            for (let x = 0; x < canvas.width; x += step) {
+                ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
+            }
+            for (let y = 0; y < canvas.height; y += step) {
+                ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
+            }
+        }
+
+        // Hàm xử lý logic vật lý và dựng hình chính
+        function draw() {
+            // Xóa canvas cũ
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            drawGrid();
+
+            // 1. Tính toán các đại lượng quang học
+            let d = X_LENS - objX;
+            let h = Y_AXIS - objY;
+
+            // Xử lý tiệm cận để tránh lỗi chia cho 0 tại tiêu điểm
+            if (Math.abs(d - f) < 1) {
+                d = f + (d >= f ? 0.5 : -0.5);
+            }
+
+            // Công thức thấu kính: d' = (d * f) / (d - f)
+            let dPrime = (d * f) / (d - f);
+            let k = f / (f - d);
+            let hPrime = k * h;
+
+            let imgX = X_LENS + dPrime;
+            let imgY = Y_AXIS - hPrime;
+            let isVirtual = (d < f);
+
+            // Cập nhật số liệu ra bảng điều khiển UI HTML
+            dDataText.innerText = d.toFixed(1) + " px";
+            dprimeDataText.innerText = dPrime.toFixed(1) + " px";
+            kDataText.innerText = k.toFixed(2);
+
+            if (Math.abs(d - f) < 3) {
+                statusBox.innerText = "ẢNH Ở VÔ CỰC (Tia ló ||)";
+                statusBox.className = "status-badge status-inf";
+            } else if (isVirtual) {
+                statusBox.innerText = "ẢNH ẢO (Cùng chiều, lớn hơn vật)";
+                statusBox.className = "status-badge status-virtual";
+            } else {
+                statusBox.innerText = "ẢNH THẬT (Ngược chiều)";
+                statusBox.className = "status-badge status-real";
+            }
+
+            // Tọa độ các tiêu điểm
+            let F_X = X_LENS - f;
+            let Fprime_X = X_LENS + f;
+
+            // 2. Vẽ Trục chính và Thấu kính
+            ctx.strokeStyle = '#505060';
+            ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.moveTo(0, Y_AXIS); ctx.lineTo(canvas.width, Y_AXIS); ctx.stroke(); // Trục chính
+
+            ctx.strokeStyle = '#ffffff';
+            ctx.beginPath(); ctx.moveTo(X_LENS, 40); ctx.lineTo(X_LENS, canvas.height - 40); ctx.stroke(); // Thấu kính
+            // Ký hiệu mũi tên nhọn ở hai đầu thấu kính hội tụ
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath(); ctx.moveTo(X_LENS, 40); ctx.lineTo(X_LENS-6, 52); ctx.lineTo(X_LENS+6, 52); ctx.fill();
+            ctx.beginPath(); ctx.moveTo(X_LENS, canvas.height-40); ctx.lineTo(X_LENS-6, canvas.height-52); ctx.lineTo(X_LENS+6, canvas.height-52); ctx.fill();
+
+            // Vẽ các điểm nút quang học O, F, F'
+            ctx.fillStyle = '#ffffff';
+            ctx.font = '14px Segoe UI';
+            ctx.beginPath(); ctx.arc(F_X, Y_AXIS, 4, 0, 2*Math.PI); ctx.fill(); ctx.fillText("F", F_X - 4, Y_AXIS + 20);
+            ctx.beginPath(); ctx.arc(Fprime_X, Y_AXIS, 4, 0, 2*Math.PI); ctx.fill(); ctx.fillText("F'", Fprime_X - 4, Y_AXIS + 20);
+            ctx.fillText("O", X_LENS + 8, Y_AXIS + 20);
+
+            // 3. Vẽ Vật thật AB (Màu Xanh Dương)
+            drawArrow(objX, Y_AXIS, objX, objY, '#00b8ff');
+            ctx.fillStyle = '#00b8ff';
+            ctx.font = 'bold 14px Segoe UI';
+            ctx.fillText("A", objX - 12, Y_AXIS + 18);
+            ctx.fillText("B", objX - 12, objY - 8);
+
+            // 4. DỰNG ĐƯỜNG ĐI 3 TIA SÁNG ĐẶC BIỆT
+            
+            // --- TIA 1 (Màu Đỏ): Song song trục chính -> Ló qua F' ---
+            ctx.strokeStyle = '#ff3333'; ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.moveTo(objX, objY); ctx.lineTo(X_LENS, objY); ctx.stroke(); // Tia tới
+            
+            ctx.beginPath(); ctx.moveTo(X_LENS, objY);
+            // Kéo dài tia ló ra hết biên phải màn hình phẳng
+            let slope1 = (Y_AXIS - objY) / f;
+            let endY1 = objY + slope1 * (canvas.width - X_LENS);
+            ctx.lineTo(canvas.width, endY1); ctx.stroke(); 
+            if (isVirtual) drawDashedLine(X_LENS, objY, imgX, imgY, '#ff3333'); // Kéo dài tạo ảnh ảo
+
+            // --- TIA 2 (Màu Xanh Lá): Đi qua quang tâm O -> Truyền thẳng ---
+            ctx.strokeStyle = '#33ff33';
+            ctx.beginPath(); ctx.moveTo(objX, objY);
+            let slope2 = (Y_AXIS - objY) / (X_LENS - objX);
+            let endY2 = Y_AXIS + slope2 * (canvas.width - X_LENS);
+            ctx.lineTo(canvas.width, endY2); ctx.stroke();
+            if (isVirtual) drawDashedLine(X_LENS, Y_AXIS, imgX, imgY, '#33ff33');
+
+            // --- TIA 3 (Màu Vàng): Đi qua tiêu điểm vật F (hoặc hướng từ F) -> Ló song song ---
+            ctx.strokeStyle = '#ffb400';
+            ctx.beginPath(); ctx.moveTo(objX, objY); ctx.lineTo(X_LENS, imgY); ctx.stroke(); // Tia tới tới thấu kính
+            ctx.beginPath(); ctx.moveTo(X_LENS, imgY); ctx.lineTo(canvas.width, imgY); ctx.stroke(); // Tia ló đi song song
+            if (isVirtual) {
+                drawDashedLine(X_LENS, imgY, imgX, imgY, '#ffb400');
+            } else {
+                ctx.beginPath(); ctx.moveTo(X_LENS, imgY); ctx.lineTo(imgX, imgY); ctx.stroke();
+            }
+
+            // 5. Vẽ Ảnh tương ứng A'B' (Màu Đỏ) nếu nằm trong khung nhìn hợp lý
+            if (imgX > -2000 && imgX < 4000) {
+                drawArrow(imgX, Y_AXIS, imgX, imgY, '#ff3c3c', isVirtual);
+                ctx.fillStyle = '#ff3c3c';
+                let labelY_A = (!isVirtual && imgY > Y_AXIS) ? Y_AXIS - 10 : Y_AXIS + 18;
+                let labelY_B = (!isVirtual && imgY > Y_AXIS) ? imgY + 18 : imgY - 8;
+                ctx.fillText("A'", imgX - 14, labelY_A);
+                ctx.fillText("B'", imgX - 14, labelY_B);
+            }
+        }
+
+        // Chạy khởi tạo đồ họa lần đầu tiên
+        draw();
+    </script>
+</body>
+</html>
